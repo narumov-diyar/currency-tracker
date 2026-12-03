@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -49,6 +50,7 @@ type stubPairs struct {
 	owners map[int64]int64
 	nextID int64
 	seen   map[string]bool
+	err    error
 }
 
 func newStubPairs() *stubPairs {
@@ -61,6 +63,9 @@ func newStubPairs() *stubPairs {
 }
 
 func (s *stubPairs) List(_ context.Context, userID int64) ([]storage.Pair, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
 	return s.rows[userID], nil
 }
 
@@ -269,5 +274,24 @@ func TestRemovePairRejectsNonNumericID(t *testing.T) {
 
 	if rec := env.do(t, http.MethodDelete, "/api/watchlist/abc", "", env.token); rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+}
+
+// Сбой базы отдаётся клиенту общим ответом 500: текст ошибки драйвера может
+// содержать адрес и имя базы и остаётся только в журнале сервера.
+func TestStoreFailureAnswersInternalErrorWithoutDetails(t *testing.T) {
+	env := newWatchlistEnv(t)
+	env.pairs.err = errors.New("dial tcp db:5432: connection refused")
+
+	rec := env.do(t, http.MethodGet, "/api/watchlist", "", env.token)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	var body errorBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body.Error != "internal error" {
+		t.Errorf("error = %q, want the generic message", body.Error)
 	}
 }

@@ -171,6 +171,43 @@ func TestPairsListIsolatesUsers(t *testing.T) {
 	}
 }
 
+// Правило оповещения ссылается на пару по идентификатору, и чужой
+// идентификатор не должен проходить проверку владельца.
+func TestPairOwnedOnlyByItsUser(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	if _, err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	owner := seedUser(t, pool, "owner@example.com")
+	other := seedUser(t, pool, "other@example.com")
+	pairs := NewPairs(pool)
+	pairID, err := pairs.Create(ctx, owner, assetID(t, pool, "BTC"), assetID(t, pool, "USDT"))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		user   int64
+		pair   int64
+		expect bool
+	}{
+		{"owner", owner, pairID, true},
+		{"another user", other, pairID, false},
+		{"missing pair", owner, pairID + 1000, false},
+	} {
+		owned, err := pairs.Owned(ctx, tc.user, tc.pair)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if owned != tc.expect {
+			t.Errorf("%s: owned = %v, want %v", tc.name, owned, tc.expect)
+		}
+	}
+}
+
 // Удаление пары не должно затрагивать общую историю котировок.
 func TestDeletePairKeepsCandles(t *testing.T) {
 	ctx := context.Background()
