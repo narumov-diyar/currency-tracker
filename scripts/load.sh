@@ -4,8 +4,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 mode="${1:-all}"
 case "$mode" in
     all) scenarios=(mix capacity auth websocket) ;;
+    breakpoint) scenarios=(breakpoint-mix breakpoint-read) ;;
     mix|capacity|auth|websocket|soak|browser) scenarios=("$mode") ;;
-    *) echo 'Использование: bash scripts/load.sh [all|mix|capacity|auth|websocket|soak|browser]' >&2; exit 2 ;;
+    *) echo 'Использование: bash scripts/load.sh [all|mix|capacity|auth|websocket|soak|breakpoint|browser]' >&2; exit 2 ;;
 esac
 
 if docker compose version >/dev/null 2>&1; then
@@ -69,11 +70,12 @@ fi
 sample_stats() {
     local scenario=$1
     local containers
-    containers=$("${compose[@]}" ps -q api db)
     while true; do
         date -u +%FT%TZ
+        # Список обновляется каждый раз: контейнер k6 появляется после старта замера.
+        containers=$(docker ps -q --filter "label=com.docker.compose.project=$project")
         if [[ -n "$containers" ]]; then
-            # Docker Compose возвращает по одному ID на строку.
+            # docker ps выдаёт по одному ID на строку.
             printf '%s\n' "$containers" | xargs docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}} {{.MemPerc}} {{.PIDs}}'
         fi
         "${compose[@]}" exec -T db psql -U tracker -d tracker_load -Atc \
@@ -94,7 +96,12 @@ for scenario in "${scenarios[@]}"; do
     fi
     sample_stats "$scenario" &
     stats_pid=$!
-    "${compose[@]}" run --rm -e LOAD_CASE="$scenario" k6 run "/scenarios/$scenario.js" || result=1
+    code=0
+    "${compose[@]}" run --rm -e LOAD_CASE="$scenario" k6 run "/scenarios/${scenario%%-*}.js" || code=$?
+    # Код 99 — сработал порог k6. Для поиска точки отказа это ожидаемый исход.
+    if [[ "$code" -ne 0 && ! ( "$scenario" == breakpoint-* && "$code" -eq 99 ) ]]; then
+        result=1
+    fi
     kill "$stats_pid" 2>/dev/null || true
     wait "$stats_pid" 2>/dev/null || true
     stats_pid=

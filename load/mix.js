@@ -25,34 +25,34 @@ let pairID;
 let alertID;
 let alertPatched;
 
-function editPair(user) {
+export function editPair(user, phase = 'steady') {
   if (pairID) {
     const response = call('DELETE', `/api/watchlist/${pairID}`,
-      { token: user.token, operation: 'pair_delete', status: 204 });
+      { token: user.token, operation: 'pair_delete', status: 204, phase });
     if (response.status === 204) pairID = undefined;
     return;
   }
   const response = call('POST', '/api/watchlist', {
-    token: user.token, data: { base: 'SOL', quote: 'ETH' }, operation: 'pair_add', status: 201,
+    token: user.token, data: { base: 'SOL', quote: 'ETH' }, operation: 'pair_add', status: 201, phase,
   });
   if (response.status === 201) pairID = response.json('id');
 }
 
-function editAlert(user) {
+export function editAlert(user, phase = 'steady') {
   if (!alertID) {
     const response = call('POST', '/api/alerts', {
-      token: user.token, operation: 'alert_add', status: 201,
+      token: user.token, operation: 'alert_add', status: 201, phase,
       data: { target_type: 'asset', symbol: 'BTC', condition_type: 'threshold', direction: 'above', target_value: '100000' },
     });
     if (response.status === 201) alertID = response.json('id');
   } else if (!alertPatched) {
     const response = call('PATCH', `/api/alerts/${alertID}`, {
-      token: user.token, operation: 'alert_patch', data: { target_value: '101000' },
+      token: user.token, operation: 'alert_patch', phase, data: { target_value: '101000' },
     });
     alertPatched = response.status === 200;
   } else {
     const response = call('DELETE', `/api/alerts/${alertID}`, {
-      token: user.token, operation: 'alert_delete', status: 204,
+      token: user.token, operation: 'alert_delete', status: 204, phase,
     });
     if (response.status === 204) {
       alertID = undefined;
