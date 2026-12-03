@@ -14,7 +14,7 @@ import asyncpg
 import pytest
 
 from collector.candles import Candle
-from collector.db import CANDLES_CHANNEL, Store
+from collector.db import CANDLES_CHANNEL, TICKS_CHANNEL, Store
 
 MIGRATION = Path(__file__).resolve().parents[2] / "internal/storage/migrations/0001_init.sql"
 
@@ -119,5 +119,45 @@ def test_candle_batch_rolls_back_if_one_asset_does_not_exist(database_url):
                 await store.save_candles(candles)
             assert await observer.fetchval("SELECT count(*) FROM price_candles") == 0
             await assert_no_notifications(notifications)
+
+    asyncio.run(verify())
+
+
+def test_assets_are_selected_by_source_and_type(database_url):
+    async def verify():
+        async with database(database_url) as (store, observer, _notifications, btc, eth):
+            await observer.execute(
+                "INSERT INTO assets "
+                "(id, symbol, type, source, resolution_seconds, supports_realtime) "
+                "VALUES ($1, 'EUR', 'fiat', 'er-api', 86400, false)", eth + 1)
+
+            crypto = await store.assets_by_source("bybit")
+            assert [(a.id, a.symbol, a.supports_realtime) for a in crypto] == [
+                (btc, "BTC", True), (eth, "ETH", True)]
+            fiat = await store.assets_by_type("fiat")
+            assert [(a.symbol, a.source, a.resolution_seconds) for a in fiat] == [
+                ("EUR", "er-api", 86400)]
+            assert await store.assets_by_source("cbr") == []
+
+    asyncio.run(verify())
+
+
+def test_ticks_are_delivered_one_notification_per_payload(database_url):
+    async def verify():
+        async with database(database_url) as (store, observer, _notifications, btc, eth):
+            payloads = [json.dumps({"asset_id": btc, "price": "1"}),
+                        json.dumps({"asset_id": eth, "price": "2"})]
+            received = asyncio.Queue()
+
+            def on_tick(_connection, _pid, _channel, payload):
+                if payload in payloads:
+                    received.put_nowait(payload)
+
+            await observer.add_listener(TICKS_CHANNEL, on_tick)
+            await store.notify_ticks(payloads)
+            await store.notify_ticks([])
+            got = [await asyncio.wait_for(received.get(), timeout=5) for _ in payloads]
+            assert got == payloads
+            await assert_no_notifications(received)
 
     asyncio.run(verify())
