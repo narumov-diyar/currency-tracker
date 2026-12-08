@@ -22,17 +22,20 @@ type stubAssets struct {
 
 func newStubAssets() *stubAssets {
 	return &stubAssets{bySymbol: map[string]storage.Asset{
-		"BTC":  {ID: 1, Symbol: "BTC", Type: "crypto", Source: "bybit", ResolutionSeconds: 60, SupportsRealtime: true},
-		"USDT": {ID: 2, Symbol: "USDT", Type: "crypto", Source: "bybit", ResolutionSeconds: 60, SupportsRealtime: true},
-		"RUB":  {ID: 3, Symbol: "RUB", Type: "fiat", Source: "er-api", ResolutionSeconds: 86400},
-		"KZT":  {ID: 4, Symbol: "KZT", Type: "fiat", Source: "er-api", ResolutionSeconds: 86400},
+		"BTC":  {ID: 1, Symbol: "BTC", Type: "crypto", Source: "bybit", ResolutionSeconds: 60, SupportsRealtime: true, Active: true},
+		"USDT": {ID: 2, Symbol: "USDT", Type: "crypto", Source: "bybit", ResolutionSeconds: 60, SupportsRealtime: true, Active: true},
+		"RUB":  {ID: 3, Symbol: "RUB", Type: "fiat", Source: "er-api", ResolutionSeconds: 86400, Active: true},
+		"KZT":  {ID: 4, Symbol: "KZT", Type: "fiat", Source: "er-api", ResolutionSeconds: 86400, Active: true},
+		"TON":  {ID: 5, Symbol: "TON", Type: "crypto", Source: "bybit", ResolutionSeconds: 60, SupportsRealtime: true},
 	}}
 }
 
 func (s *stubAssets) List(context.Context) ([]storage.Asset, error) {
 	assets := make([]storage.Asset, 0, len(s.bySymbol))
 	for _, a := range s.bySymbol {
-		assets = append(assets, a)
+		if a.Active {
+			assets = append(assets, a)
+		}
 	}
 	return assets, nil
 }
@@ -217,6 +220,7 @@ func TestAddPairRejectsBadInput(t *testing.T) {
 		{name: "same asset twice", body: `{"base":"BTC","quote":"BTC"}`, want: http.StatusBadRequest},
 		{name: "unknown base", body: `{"base":"NOPE","quote":"USDT"}`, want: http.StatusBadRequest},
 		{name: "unknown quote", body: `{"base":"BTC","quote":"NOPE"}`, want: http.StatusBadRequest},
+		{name: "retired asset", body: `{"base":"TON","quote":"USDT"}`, want: http.StatusBadRequest},
 	}
 
 	for _, tt := range tests {

@@ -64,7 +64,7 @@ func (s *Server) createAlert(w http.ResponseWriter, r *http.Request) {
 
 	switch rule.TargetType {
 	case storage.TargetAsset:
-		asset, ok := s.resolveAsset(w, r, upper(req.Symbol))
+		asset, ok := s.resolveActiveAsset(w, r, upper(req.Symbol))
 		if !ok {
 			return
 		}

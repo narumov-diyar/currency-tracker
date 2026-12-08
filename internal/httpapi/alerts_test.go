@@ -219,6 +219,7 @@ func TestCreateAlertValidation(t *testing.T) {
 		{name: "negative value", body: `{"target_type":"asset","symbol":"BTC","condition_type":"threshold","direction":"above","target_value":"-5"}`},
 		{name: "value is not a number", body: `{"target_type":"asset","symbol":"BTC","condition_type":"threshold","direction":"above","target_value":"скоро"}`},
 		{name: "unknown asset", body: `{"target_type":"asset","symbol":"NOPE","condition_type":"threshold","direction":"above","target_value":"1"}`},
+		{name: "retired asset", body: `{"target_type":"asset","symbol":"TON","condition_type":"threshold","direction":"above","target_value":"1"}`},
 		{name: "pair target without pair_id", body: `{"target_type":"pair","condition_type":"threshold","direction":"above","target_value":"1"}`},
 		// Процент без интервала наблюдения не имеет смысла.
 		{name: "percent without window", body: `{"target_type":"asset","symbol":"BTC","condition_type":"percent","direction":"above","target_value":"5"}`},

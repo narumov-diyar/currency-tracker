@@ -96,16 +96,25 @@ func TestSeedFillsAssetCatalog(t *testing.T) {
 	err := pool.QueryRow(ctx, `
 		SELECT count(*) FILTER (WHERE type = 'crypto'),
 		       count(*) FILTER (WHERE type = 'fiat')
-		FROM assets`).Scan(&crypto, &fiat)
+		FROM assets WHERE active`).Scan(&crypto, &fiat)
 	if err != nil {
 		t.Fatalf("count assets: %v", err)
 	}
 
-	if crypto != 30 {
-		t.Errorf("crypto assets = %d, want 30", crypto)
+	if crypto != 29 {
+		t.Errorf("active crypto assets = %d, want 29", crypto)
 	}
 	if fiat != 10 {
-		t.Errorf("fiat assets = %d, want 10", fiat)
+		t.Errorf("active fiat assets = %d, want 10", fiat)
+	}
+
+	// TON остаётся в таблице, чтобы не терять ссылки на него, но не активен.
+	var tonActive bool
+	if err := pool.QueryRow(ctx, `SELECT active FROM assets WHERE symbol = 'TON'`).Scan(&tonActive); err != nil {
+		t.Fatalf("read TON: %v", err)
+	}
+	if tonActive {
+		t.Error("TON must be retired: Bybit no longer lists TONUSDT")
 	}
 
 	var realtime bool

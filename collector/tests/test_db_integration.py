@@ -16,7 +16,9 @@ import pytest
 from collector.candles import Candle
 from collector.db import CANDLES_CHANNEL, TICKS_CHANNEL, Store
 
-MIGRATION = Path(__file__).resolve().parents[2] / "internal/storage/migrations/0001_init.sql"
+MIGRATIONS = Path(__file__).resolve().parents[2] / "internal/storage/migrations"
+# Справочник из 0002 не нужен: тесты заводят свои активы с уникальными ID.
+SCHEMA = ["0001_init.sql", "0004_retire_ton.sql"]
 
 
 @pytest.fixture
@@ -42,7 +44,8 @@ async def database(dsn):
             async with asyncpg.create_pool(
                 dsn, server_settings=settings, min_size=1, max_size=2,
             ) as pool:
-                await pool.execute(MIGRATION.read_text(encoding="utf-8"))
+                for name in SCHEMA:
+                    await pool.execute((MIGRATIONS / name).read_text(encoding="utf-8"))
                 await pool.executemany(
                     "INSERT INTO assets "
                     "(id, symbol, type, source, resolution_seconds, supports_realtime) "
@@ -130,6 +133,11 @@ def test_assets_are_selected_by_source_and_type(database_url):
                 "INSERT INTO assets "
                 "(id, symbol, type, source, resolution_seconds, supports_realtime) "
                 "VALUES ($1, 'EUR', 'fiat', 'er-api', 86400, false)", eth + 1)
+            # Выведенный из каталога актив сборщик не опрашивает.
+            await observer.execute(
+                "INSERT INTO assets "
+                "(id, symbol, type, source, resolution_seconds, supports_realtime, active) "
+                "VALUES ($1, 'TON', 'crypto', 'bybit', 60, true, false)", eth + 2)
 
             crypto = await store.assets_by_source("bybit")
             assert [(a.id, a.symbol, a.supports_realtime) for a in crypto] == [

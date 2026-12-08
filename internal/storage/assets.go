@@ -17,6 +17,9 @@ type Asset struct {
 	Source            string `json:"source"`
 	ResolutionSeconds int    `json:"resolution_seconds"`
 	SupportsRealtime  bool   `json:"supports_realtime"`
+	// Неактивный актив больше не обновляется: его нет в каталоге,
+	// но по символу он находится, чтобы открывались прежние пары.
+	Active bool `json:"-"`
 }
 
 type Assets struct {
@@ -29,8 +32,8 @@ func NewAssets(pool *pgxpool.Pool) *Assets {
 
 func (a *Assets) List(ctx context.Context) ([]Asset, error) {
 	rows, err := a.pool.Query(ctx,
-		`SELECT id, symbol, type, source, resolution_seconds, supports_realtime
-		 FROM assets ORDER BY type, symbol`)
+		`SELECT id, symbol, type, source, resolution_seconds, supports_realtime, active
+		 FROM assets WHERE active ORDER BY type, symbol`)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +43,7 @@ func (a *Assets) List(ctx context.Context) ([]Asset, error) {
 	for rows.Next() {
 		var asset Asset
 		if err := rows.Scan(&asset.ID, &asset.Symbol, &asset.Type, &asset.Source,
-			&asset.ResolutionSeconds, &asset.SupportsRealtime); err != nil {
+			&asset.ResolutionSeconds, &asset.SupportsRealtime, &asset.Active); err != nil {
 			return nil, err
 		}
 		assets = append(assets, asset)
@@ -51,10 +54,10 @@ func (a *Assets) List(ctx context.Context) ([]Asset, error) {
 func (a *Assets) BySymbol(ctx context.Context, symbol string) (Asset, error) {
 	var asset Asset
 	err := a.pool.QueryRow(ctx,
-		`SELECT id, symbol, type, source, resolution_seconds, supports_realtime
+		`SELECT id, symbol, type, source, resolution_seconds, supports_realtime, active
 		 FROM assets WHERE symbol = $1`, symbol).
 		Scan(&asset.ID, &asset.Symbol, &asset.Type, &asset.Source,
-			&asset.ResolutionSeconds, &asset.SupportsRealtime)
+			&asset.ResolutionSeconds, &asset.SupportsRealtime, &asset.Active)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Asset{}, ErrAssetNotFound

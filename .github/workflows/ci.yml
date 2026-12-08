@@ -230,7 +230,7 @@ jobs:
           count=$(curl -fsS http://localhost:8080/api/assets | grep -o '"symbol"' | wc -l)
           echo "активов в справочнике: $count"
           echo "assets=$count" >> "$GITHUB_ENV"
-          test "$count" -eq 40
+          test "$count" -eq 39
 
       - name: Сводка
         if: always()
@@ -244,7 +244,7 @@ jobs:
             echo "| Размер образа | $((size / 1024 / 1024)) МБ |"
             echo "| Готовность \`/health\` | ${ready:+$ready с} |"
             echo "| Применено миграций | ${migrations:-—} |"
-            echo "| Активов в справочнике | ${assets:-—} из 40 |"
+            echo "| Активов в справочнике | ${assets:-—} из 39 |"
           } >> "$GITHUB_STEP_SUMMARY"
           docker logs api || true
 
@@ -276,7 +276,7 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:3000/ > /dev/null
           count=$(curl -fsS http://127.0.0.1:3000/api/assets | grep -o '"symbol"' | wc -l)
-          test "$count" -eq 40
+          test "$count" -eq 39
           docker compose ps --status running --services | grep -qx collector
           migrations=$(docker compose exec -T db psql -U tracker -d tracker -Atc 'SELECT count(*) FROM schema_migrations')
           {

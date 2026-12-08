@@ -176,6 +176,16 @@ func TestHistoryReturnsEmptySeriesForUnsupportedPeriod(t *testing.T) {
 	}
 }
 
+// Выведенный из каталога актив остаётся в прежних парах, и накопленная
+// история по нему открывается.
+func TestHistoryServesRetiredAsset(t *testing.T) {
+	handler, token := newHistoryEnv(t, &stubCandles{})
+
+	if rec := getHistory(t, handler, "base=TON&quote=USDT&period=1d", token); rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d: %s", rec.Code, http.StatusOK, rec.Body)
+	}
+}
+
 func TestHistoryEncodesCandlesAsArrays(t *testing.T) {
 	volume := "12.5"
 	at := time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
