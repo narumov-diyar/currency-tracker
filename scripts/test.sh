@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Модульные и интеграционные тесты всех трёх частей в изолированном окружении:
-# отдельный проект Compose, временная PostgreSQL в памяти, контейнеры удаляются
-# после прогона. Отчёты сохраняются в reports/, итог выводится таблицей.
+# отдельный проект Compose, временная PostgreSQL в памяти, контейнеры и образы
+# проекта удаляются после прогона. Отчёты сохраняются в reports/, итог выводится таблицей.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Git Bash на Windows иначе переписывает пути вида /reports в аргументах docker.
@@ -26,8 +26,8 @@ cleanup() {
     for service in server-tests collector-tests web-tests; do
         docker rm -f "$project-$service" >/dev/null 2>&1 || true
     done
-    if ! "${compose[@]}" down --volumes >/dev/null 2>&1; then
-        echo "Не удалось удалить тестовые контейнеры проекта $project." >&2
+    if ! "${compose[@]}" down --volumes --rmi local >/dev/null 2>&1; then
+        echo "Не удалось удалить тестовые контейнеры и образы проекта $project." >&2
         if [ "$status" -eq 0 ]; then status=1; fi
     fi
     rm -f "$log"
