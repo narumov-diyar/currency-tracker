@@ -252,15 +252,25 @@ jobs:
     name: Система · Docker Compose
     needs: [server, collector, web]
     runs-on: ubuntu-latest
-    env:
-      POSTGRES_PASSWORD: ci-compose-password
-      AUTH_SECRET: ci-compose-secret-key-not-shorter-than-32-characters
 
+    # Секреты не задаются заранее: скрипт сам создаёт .env, как на чистой машине.
     steps:
       - uses: actions/checkout@v7
 
-      - name: Запуск компонентов
-        run: bash scripts/dev.sh up
+      - name: Запуск системы и тестов одной командой
+        run: |
+          status=0
+          bash scripts/start.sh || status=$?
+          if [ -f reports/summary.md ]; then
+            {
+              echo '### Система · Docker Compose'
+              echo
+              echo '**Изолированные тесты** (`bash scripts/test.sh`)'
+              echo
+              cat reports/summary.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
 
       - name: Проверка веб-клиента и API
         run: |
@@ -268,28 +278,15 @@ jobs:
           count=$(curl -fsS http://127.0.0.1:3000/api/assets | grep -o '"symbol"' | wc -l)
           test "$count" -eq 40
           docker compose ps --status running --services | grep -qx collector
+          migrations=$(docker compose exec -T db psql -U tracker -d tracker -Atc 'SELECT count(*) FROM schema_migrations')
           {
-            echo '### Система · Docker Compose'
             echo
             echo '| Сервис | Состояние |'
             echo '|---|---|'
             docker compose ps --format '| `{{.Service}}` | {{.Status}} |'
             echo
-            echo "Веб-клиент отвечает, API через прокси клиента отдаёт $count активов."
+            echo "Миграций применено: $migrations. Веб-клиент отвечает, API через прокси клиента отдаёт $count активов."
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Тесты в контейнерах
-        run: |
-          status=0
-          bash scripts/test.sh > test.log 2>&1 || status=$?
-          cat test.log
-          {
-            echo
-            echo '| Тесты в контейнерах | Результат |'
-            echo '|---|---|'
-            grep -a '^Результат ' test.log | sed -E 's/^Результат ([^:]+): (.*)$/| `\1` | \2 |/'
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
 
       - name: Журналы и очистка
         if: always()

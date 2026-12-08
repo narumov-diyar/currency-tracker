@@ -13,7 +13,7 @@ status=$?
 node - <<'JS'
 const fs = require('node:fs');
 const junit = fs.existsSync('/reports/junit.xml') ? fs.readFileSync('/reports/junit.xml', 'utf8') : '';
-const attr = (name) => Number((junit.match(new RegExp(`<testsuites[^>]*\s${name}="(\d+)"`)) || [])[1] || 0);
+const attr = (name) => Number((junit.match(new RegExp(String.raw`<testsuites[^>]*\s${name}="(\d+)"`)) || [])[1] || 0);
 const total = attr('tests');
 const failed = attr('failures') + attr('errors');
 const skipped = attr('skipped');

@@ -11,7 +11,8 @@ go test ./... -count=1 -v -timeout=5m -coverpkg=./... -coverprofile=/reports/cov
     > /reports/test.log 2>&1
 status=$?
 
-grep -E '^(ok|FAIL|\?) ' /reports/test.log
+# С -coverpkg доля в строке пакета считается от всего проекта, общий итог — ниже.
+grep -E '^(ok|FAIL|\?) ' /reports/test.log | sed 's/[[:space:]]*coverage: .*//'
 if [ "$status" -ne 0 ]; then
     printf '\nПодробности упавших тестов:\n'
     grep -E -A 30 '^\s*--- FAIL' /reports/test.log
@@ -23,7 +24,7 @@ skipped=$(grep -c '^--- SKIP' /reports/test.log)
 coverage=-
 if [ -s /reports/cover.out ]; then
     go tool cover -html=/reports/cover.out -o /reports/coverage.html
-    coverage=$(go tool cover -func=/reports/cover.out | awk 'END { sub("%", "", $NF); sub("\.", ",", $NF); print $NF " %" }')
+    coverage="$(go tool cover -func=/reports/cover.out | tail -n 1 | awk '{ print $NF }' | tr -d % | tr . ,) %"
 fi
 printf 'REPORT\t%s\t%s\t%s\t%s\t%s\t%s\n' server "$((passed + failed + skipped))" "$passed" "$failed" "$skipped" "$coverage"
 exit "$status"
