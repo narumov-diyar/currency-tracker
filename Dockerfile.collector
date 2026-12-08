@@ -6,7 +6,8 @@ FROM dependencies AS test
 RUN pip install --no-cache-dir -r collector/requirements-dev.txt
 COPY collector ./collector
 COPY internal/storage/migrations ./internal/storage/migrations
-CMD ["python", "-m", "pytest", "collector"]
+COPY scripts/tests/collector.sh ./scripts/tests/
+CMD ["sh", "scripts/tests/collector.sh"]
 
 FROM dependencies AS runtime
 RUN pip install --no-cache-dir -r collector/requirements.txt \

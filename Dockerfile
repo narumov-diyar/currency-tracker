@@ -12,7 +12,7 @@ RUN go mod download
 COPY . .
 
 FROM source AS test
-CMD ["sh", "scripts/container-tests.sh"]
+CMD ["sh", "scripts/tests/server.sh"]
 
 FROM source AS build
 

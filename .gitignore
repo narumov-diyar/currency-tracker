@@ -45,4 +45,5 @@ web/dist/
 # Локальные отчёты этапа 5
 .coverage
 load/results/
+reports/
 web/e2e/test-results/
