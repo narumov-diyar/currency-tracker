@@ -21,6 +21,22 @@ export function mergeStreamTicks(quotes, incoming, now) {
   }));
 }
 
+// Последняя известная цена каждой стороны пары — для точек потока, пока
+// по стороне не пришло ни одного тика. Источники перечисляются от свежего
+// к грубому: минутные свечи за час, затем недельные. Недельная история
+// часовая, и её цена отстаёт до часа: взятая для криптовалюты, она
+// рисовала провал на графике до прихода первого тика.
+export function carriedPrices(...sources) {
+  const carried = {};
+  for (const series of sources) {
+    for (const side of series) {
+      const last = side.points.at(-1);
+      if (last && !(side.symbol in carried)) carried[side.symbol] = last.c;
+    }
+  }
+  return carried;
+}
+
 export function rebuildStreamSeries({ baseSymbol, quoteSymbol, history, quotes, carried, now }) {
   const edge = now - RT_WINDOW_MS;
   const stored = [...new Map(history.filter((p) => p.t >= edge && p.t <= now)
@@ -33,15 +49,26 @@ export function rebuildStreamSeries({ baseSymbol, quoteSymbol, history, quotes, 
       events.get(point.t)[symbol] = point.v;
     }
   }
+  // Точка курса строится только из свежих цен обеих сторон. Сохранённая цена
+  // подставляется лишь за сторону, у которой в окне нет тиков вовсе (фиат или
+  // недоступный поток). Тик транслируемой стороны старше GAP_MS тоже не годится:
+  // иначе тики другой стороны рисовали бы полку из устаревшей цены, а затем
+  // скачок к настоящей. Такие промежутки закрывают сохранённые свечи.
+  const streaming = [baseSymbol, quoteSymbol].filter((symbol) => quotes[symbol]?.length > 0);
+  const fallback = Object.fromEntries(Object.entries(carried)
+    .filter(([symbol]) => !streaming.includes(symbol)));
   const latest = {};
+  const seenAt = {};
   const live = [];
   const rawBase = [];
   for (const [t, values] of [...events].sort(([a], [b]) => a - b)) {
     Object.assign(latest, values);
+    for (const symbol of Object.keys(values)) seenAt[symbol] = t;
     if (t < edge) continue;
-    const c = crossRate(latest, baseSymbol, quoteSymbol, carried);
-    if (c !== null) live.push({ t, c });
     if (values[baseSymbol] !== undefined) rawBase.push({ t, c: values[baseSymbol] });
+    if (streaming.some((symbol) => !(t - seenAt[symbol] <= GAP_MS))) continue;
+    const c = crossRate(latest, baseSymbol, quoteSymbol, fallback);
+    if (c !== null) live.push({ t, c });
   }
 
   const quote = latest[quoteSymbol] ?? carried[quoteSymbol];

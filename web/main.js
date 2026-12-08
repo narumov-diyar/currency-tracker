@@ -9,7 +9,7 @@ import {
   describeAlert,
   errorText,
 } from './parse.js';
-import { mergeStreamTicks, rebuildStreamSeries, RT_WINDOW_MS } from './stream.js';
+import { carriedPrices, mergeStreamTicks, rebuildStreamSeries, RT_WINDOW_MS } from './stream.js';
 
 const el = (id) => document.getElementById(id);
 const toaster = createToaster();
@@ -741,7 +741,8 @@ async function startStream() {
   openStreamSocket(pair, run);
 }
 
-// Недельное сравнение даёт последнюю известную цену каждой стороны.
+// Последнюю известную цену каждой стороны дают минутные свечи за час,
+// а сторонам без них (фиат обновляется раз в сутки) — недельное сравнение.
 async function loadStreamSeed(pair) {
   const query = (period, mode) => new URLSearchParams({
     base: pair.base.symbol,
@@ -749,17 +750,17 @@ async function loadStreamSeed(pair) {
     period,
     mode,
   });
-  const [cross, sides] = await Promise.allSettled([
+  const [cross, recent, week] = await Promise.allSettled([
     api(`/history?${query('1h', 'cross')}`),
+    api(`/history?${query('1h', 'compare')}`),
     api(`/history?${query('1w', 'compare')}`),
   ]);
 
   const points = parseHistory(cross.value, 'cross').series[0]?.points ?? [];
-  const carried = {};
-  for (const side of parseHistory(sides.value, 'compare').series) {
-    const last = side.points.at(-1);
-    if (last) carried[side.symbol] = last.c;
-  }
+  const carried = carriedPrices(
+    parseHistory(recent.value, 'compare').series,
+    parseHistory(week.value, 'compare').series,
+  );
   return { points, carried };
 }
 
