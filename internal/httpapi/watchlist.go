@@ -51,11 +51,11 @@ func (s *Server) addPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	base, ok := s.resolveAsset(w, r, req.Base)
+	base, ok := s.resolveActiveAsset(w, r, req.Base)
 	if !ok {
 		return
 	}
-	quote, ok := s.resolveAsset(w, r, req.Quote)
+	quote, ok := s.resolveActiveAsset(w, r, req.Quote)
 	if !ok {
 		return
 	}
@@ -88,6 +88,17 @@ func (s *Server) resolveAsset(w http.ResponseWriter, r *http.Request, symbol str
 		return storage.Asset{}, false
 	}
 	return asset, true
+}
+
+// Новые пары и правила на выведенный из каталога актив не создаются:
+// котировки по нему больше не приходят.
+func (s *Server) resolveActiveAsset(w http.ResponseWriter, r *http.Request, symbol string) (storage.Asset, bool) {
+	asset, ok := s.resolveAsset(w, r, symbol)
+	if ok && !asset.Active {
+		writeError(w, http.StatusBadRequest, "asset is no longer tracked: "+symbol)
+		return storage.Asset{}, false
+	}
+	return asset, ok
 }
 
 func (s *Server) removePair(w http.ResponseWriter, r *http.Request) {

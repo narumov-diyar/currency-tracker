@@ -40,11 +40,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Подписка оформляется только на стороны, умеющие потоковый режим:
-	// у фиатной валюты котировок внутри суток просто нет.
+	// у фиатной валюты котировок внутри суток просто нет, а у неактивного
+	// актива их нет вовсе.
 	watched := make([]int, 0, 2)
 	assets := make([]storage.Asset, 0, 2)
 	for _, asset := range []storage.Asset{base, quote} {
-		if asset.SupportsRealtime {
+		if asset.SupportsRealtime && asset.Active {
 			watched = append(watched, asset.ID)
 			assets = append(assets, asset)
 		}
