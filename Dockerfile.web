@@ -5,7 +5,8 @@ RUN npm ci
 COPY web/ ./
 
 FROM dependencies AS test
-CMD ["npm", "test"]
+COPY scripts/tests/web.sh /app/scripts/tests/
+CMD ["sh", "/app/scripts/tests/web.sh"]
 
 FROM dependencies AS runtime
 RUN npm run build \

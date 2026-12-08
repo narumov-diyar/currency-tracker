@@ -17,4 +17,6 @@ test-results
 **/.venv
 **/dist
 load/results/
+reports/
+docs/
 .coverage
