@@ -48,7 +48,7 @@ cleanup() {
     if [[ "$mode" == soak ]]; then
         "${compose[@]}" logs --no-color api > "$LOAD_OUTPUT/soak-api.log" 2>&1 || true
     fi
-    "${compose[@]}" --profile tools --profile browser down --volumes --remove-orphans || status=1
+    "${compose[@]}" --profile tools --profile browser down --volumes --remove-orphans --rmi local || status=1
     echo "Отчёты: $LOAD_OUTPUT"
     exit "$status"
 }
