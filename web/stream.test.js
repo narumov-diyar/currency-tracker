@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crossRate } from './parse.js';
-import { mergeStreamTicks, rebuildStreamSeries, RT_WINDOW_MS } from './stream.js';
+import { carriedPrices, mergeStreamTicks, rebuildStreamSeries, RT_WINDOW_MS } from './stream.js';
 
 const now = 2_000_000;
 const edge = now - RT_WINDOW_MS;
@@ -51,5 +51,45 @@ describe('потоковый кросс-курс', () => {
       points: [{ t: edge, c: 50 }], baseOnly: true, liveCount: 1,
     });
     expect(rebuild(ticks, { carried: { RUB: 0 } }).points).toEqual([]);
+  });
+
+  it('берёт перенесённую цену из минутных свечей, а не из часовых недельных', () => {
+    const side = (symbol, ...closes) => ({ symbol, points: closes.map((c, i) => ({ t: i, c })) });
+    const recent = [side('BTC', 46800, 46840), side('USDT', 1)];
+    const week = [side('BTC', 46290), side('USDT', 1), side('RUB', 0.011)];
+    expect(carriedPrices(recent, week)).toEqual({ BTC: 46840, USDT: 1, RUB: 0.011 });
+    expect(carriedPrices([], week)).toEqual({ BTC: 46290, USDT: 1, RUB: 0.011 });
+
+    // Первым по потоку приходит USDT, тика BTC ещё нет: точка строится по
+    // свежей цене BTC и не проваливается к закрытию часа.
+    const t = now - 1000;
+    const ticks = mergeStreamTicks({}, [{ symbol: 'USDT', t, v: 1 }], now);
+    const { points } = rebuild(ticks, {
+      quoteSymbol: 'USDT', history: [{ t: t - 60000, c: 46840 }],
+      carried: carriedPrices(recent, week),
+    });
+    expect(points.at(-1)).toEqual({ t, c: 46840 });
+  });
+
+  it('не строит точки по устаревшей цене стороны, тики которой ещё не пришли', () => {
+    const usdt = (t) => ({ symbol: 'USDT', t, v: 1 });
+    const t = now - 10_000;
+    const ticks = mergeStreamTicks({}, [usdt(t), usdt(t + 1000), btc(t + 2000, 47200), usdt(t + 3000)], now);
+    const { points } = rebuild(ticks, { quoteSymbol: 'USDT', carried: { BTC: 46290, USDT: 1 } });
+    expect(points).toEqual([{ t: t + 2000, c: 47200 }, { t: t + 3000, c: 47200 }]);
+  });
+
+  it('пропускает точки, пока цена транслируемой стороны устарела', () => {
+    const usdt = (t) => ({ symbol: 'USDT', t, v: 1 });
+    const t = now - 200_000;
+    // BTC молчал две минуты (переподключение к бирже), USDT шёл каждую секунду
+    const ticks = mergeStreamTicks({}, [
+      btc(t, 47200), usdt(t + 1000), usdt(t + 60_000), usdt(t + 120_000), btc(t + 121_000, 47500),
+    ], now);
+    const history = [{ t: t + 60_000, c: 47300 }];
+    const { points } = rebuild(ticks, { quoteSymbol: 'USDT', carried: {}, history });
+    expect(points).toEqual([
+      { t: t + 1000, c: 47200 }, { t: t + 60_000, c: 47300 }, { t: t + 121_000, c: 47500 },
+    ]);
   });
 });
